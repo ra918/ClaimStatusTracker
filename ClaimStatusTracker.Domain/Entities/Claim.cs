@@ -21,4 +21,5 @@ public class Claim
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }
+    public int Version { get; set; } = 1;
 }
