@@ -3,6 +3,7 @@ using ClaimStatusTracker.Application.Services;
 using ClaimStatusTracker.Domain.Entities;
 using ClaimStatusTracker.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using ClaimStatusTracker.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClaimStatusTracker.Api.Controllers;
