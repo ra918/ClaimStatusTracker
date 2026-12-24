@@ -40,6 +40,9 @@ public class ClaimDbContext : DbContext
 
             entity.Property(x => x.CurrentStatus)
                 .HasConversion<string>();
+            
+            entity.Property(x => x.Version)
+    .IsConcurrencyToken();
         });
 
         // Claim status history table configuration
