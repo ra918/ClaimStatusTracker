@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="ClaimStatusTracker.Api/ClaimStatusTracker.Api.csproj" Id="7cc32513-f841-45f2-829f-41e7f4ac2065" />
+  <Project Path="ClaimStatusTracker.Application/ClaimStatusTracker.Application.csproj" />
+  <Project Path="ClaimStatusTracker.Domain/ClaimStatusTracker.Domain.csproj" />
+  <Project Path="ClaimStatusTracker.Infrastructure/ClaimStatusTracker.Infrastructure.csproj" />
+  <Project Path="ClaimStatusTracker.Tests/ClaimStatusTracker.Tests.csproj" Id="ab5f1d82-83e9-4a12-bc58-a2cb8094a507" />
+</Solution>

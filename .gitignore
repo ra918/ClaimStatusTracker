@@ -1,0 +1,31 @@
+﻿# Build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+
+# Logs
+*.log
+
+# Secrets and local configuration
+.env
+.env.*
+appsettings.Local.json
+secrets.json
+
+# Node.js
+node_modules/
+dist/
+.angular/
+
+# OS files
+Thumbs.db
+.DS_Store
