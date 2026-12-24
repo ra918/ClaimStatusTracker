@@ -34,4 +34,6 @@ public class ChangeClaimStatusRequest
     public ClaimStatus NewStatus { get; set; }
 
     public string? RejectionReason { get; set; }
+
+    public int ExpectedVersion { get; set; }
 }
