@@ -17,6 +17,15 @@ builder.Services.AddScoped<ClaimStatusChangeService>();
 
 var app = builder.Build();
 
+// Seed sample claims in the database
+using (var scope = app.Services.CreateScope())
+{
+    var dbContext = scope.ServiceProvider
+        .GetRequiredService<ClaimDbContext>();
+
+    await ClaimDataSeeder.SeedAsync(dbContext);
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
