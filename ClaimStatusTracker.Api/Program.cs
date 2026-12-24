@@ -20,8 +20,10 @@ var app = builder.Build();
 // Seed sample claims in the database
 using (var scope = app.Services.CreateScope())
 {
-    var dbContext = scope.ServiceProvider
+      var dbContext = scope.ServiceProvider
         .GetRequiredService<ClaimDbContext>();
+
+    await dbContext.Database.MigrateAsync();
 
     await ClaimDataSeeder.SeedAsync(dbContext);
 }
