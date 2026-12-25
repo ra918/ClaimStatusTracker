@@ -1,0 +1,93 @@
+
+.container {
+  max-width: 1100px;
+  margin: 30px auto;
+  padding: 20px;
+  font-family: Arial, sans-serif;
+  color: #263238;
+}
+
+header {
+  margin-bottom: 25px;
+  border-bottom: 2px solid #ddd;
+}
+
+header h1 {
+  margin-bottom: 5px;
+}
+
+header p {
+  color: #607d8b;
+}
+
+section {
+  margin-bottom: 25px;
+  padding: 20px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.search {
+  display: flex;
+  gap: 10px;
+}
+
+input, select {
+  padding: 10px;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+}
+
+button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 4px;
+  background: #1565c0;
+  color: white;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #aaa;
+  cursor: not-allowed;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  padding: 12px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+
+th {
+  background: #f1f5f9;
+}
+
+.success {
+  color: #16803c;
+}
+
+.error {
+  color: #c62828;
+}
+
+.details input,
+.details select {
+  margin-right: 10px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 650px) {
+  .search {
+    flex-direction: column;
+  }
+
+  table {
+    font-size: 13px;
+  }
+}

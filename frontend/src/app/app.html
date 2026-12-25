@@ -1,0 +1,108 @@
+
+<div class="container">
+  <header>
+    <h1>Claims Management</h1>
+    <p>Adjuster Dashboard — Claim Status Tracker</p>
+  </header>
+
+  <section class="search">
+    <input
+      type="text"
+      [(ngModel)]="search"
+      placeholder="Search by claim number"
+      (keyup.enter)="searchClaims()"
+    />
+    <button (click)="searchClaims()">Search</button>
+    <button (click)="search = ''; searchClaims()">Clear</button>
+  </section>
+
+  @if (message) {
+    <p class="success">{{ message }}</p>
+  }
+
+  @if (error) {
+    <p class="error">{{ error }}</p>
+  }
+
+  <section class="claims">
+    <h2>Claims</h2>
+
+    @if (loading) {
+      <p>Loading claims...</p>
+    } @else {
+      <table>
+        <thead>
+          <tr>
+            <th>Claim Number</th>
+            <th>Customer</th>
+            <th>Current Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (claim of claims; track claim.claimNumber) {
+            <tr>
+              <td>{{ claim.claimNumber }}</td>
+              <td>{{ claim.customerName }}</td>
+              <td>{{ claim.currentStatus }}</td>
+              <td>
+                <button (click)="selectClaim(claim)">View Details</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+
+  @if (selectedClaim) {
+    <section class="details">
+      <h2>Claim Details</h2>
+
+      <p><strong>Claim Number:</strong> {{ selectedClaim.claimNumber }}</p>
+      <p><strong>Customer:</strong> {{ selectedClaim.customerName }}</p>
+      <p><strong>Email:</strong> {{ selectedClaim.customerEmail || 'Not available' }}</p>
+      <p><strong>Current Status:</strong> {{ selectedClaim.currentStatus }}</p>
+      <p><strong>Version:</strong> {{ selectedClaim.version }}</p>
+
+      <h3>Update Claim Status</h3>
+
+      <select [(ngModel)]="newStatus">
+        <option value="">Select new status</option>
+        @for (status of availableStatuses; track status) {
+          <option [value]="status">{{ status }}</option>
+        }
+      </select>
+
+      @if (newStatus === 'Rejected') {
+        <input
+          type="text"
+          [(ngModel)]="rejectionReason"
+          placeholder="Enter rejection reason"
+        />
+      }
+
+      <button
+        (click)="updateStatus()"
+        [disabled]="!newStatus">
+        Update Status
+      </button>
+
+      <h3>Status History</h3>
+
+      @if (selectedClaim.history.length === 0) {
+        <p>No status changes recorded yet.</p>
+      } @else {
+        <ul>
+          @for (item of selectedClaim.history; track $index) {
+            <li>
+              {{ item.previousStatus }} → {{ item.newStatus }}
+              | {{ item.changedBy }}
+              | {{ item.changedAtUtc | date:'short' }}
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</div>
