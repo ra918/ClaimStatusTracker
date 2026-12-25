@@ -1,9 +1,8 @@
-
 # AI Working Journal — Claims Platform
 
 ## 1. Purpose
 
-This journal records how AI assistance was used during the development of the Claims Management Platform, including accepted suggestions, technical decisions, challenges and human verification.
+This journal records how AI assistance was used during development of the Claims Management Platform, including accepted suggestions, technical decisions, challenges and human verification.
 
 ## 2. AI Assistance and Decisions
 
@@ -28,11 +27,11 @@ Suggested implementing permitted claim status transitions and rejecting invalid 
 ### 2.3 Optimistic Concurrency
 
 **AI contribution:**
-Recommended an expected-version check to prevent stale updates from overwriting newer claim changes.
+Recommended expected-version checks to prevent stale updates from overwriting newer claim changes.
 
 **Decision:** Accepted.
 
-**Verification:** A stale version update was tested and returned a conflict response.
+**Reason:** The application needs to detect conflicting updates and protect claim data.
 
 ### 2.4 Audit History
 
@@ -41,7 +40,7 @@ Recommended recording previous status, new status, adjuster identity, timestamp 
 
 **Decision:** Accepted.
 
-**Verification:** A successful status change was checked to confirm that its audit entry was persisted and returned by the details API.
+**Verification:** A successful status change was checked to confirm that its audit entry was persisted and returned by the claim details API.
 
 ### 2.5 Angular Integration
 
@@ -65,8 +64,6 @@ Recommended showing only valid next statuses in the dropdown.
 
 **Decision:** Accepted.
 
-**Reason:** This improves the adjuster experience while backend validation remains authoritative.
-
 **Verification:** For an UnderAssessment claim, the UI displayed AwaitingDocuments, Approved and Rejected only.
 
 ### 2.7 Rejection Validation
@@ -81,43 +78,67 @@ Recommended requiring a rejection reason before submitting a rejection.
 ### 2.8 Notification Reliability
 
 **AI contribution:**
-Recommended a transactional outbox, background worker, retry with backoff and idempotency keys.
+Recommended a transactional outbox, background worker, local vendor simulation, retry with exponential backoff and idempotency keys.
 
-**Decision:** Accepted as the proposed design.
+**Decision:** Accepted and implemented.
 
-**Reason:** Notification vendor failures should not undo successful claim updates, and retry attempts should not create duplicate messages.
+**Implementation:**
+- Added NotificationOutboxMessage entity.
+- Added EF Core migration and SQLite table.
+- Created notification events within the claim update transaction.
+- Implemented a background notification worker.
+- Implemented a local notification vendor simulation.
+- Added retry handling and delivery status tracking.
+- Added idempotency-key handling in the local vendor.
 
-**Implementation status:** Pending implementation and verification.
+**Verification:**
+- An eligible claim status transition created a Pending notification.
+- The background worker processed the notification.
+- A simulated vendor failure triggered a retry.
+- The retry subsequently succeeded.
+- SQLite confirmed the notification status as Sent, with AttemptCount 2 and a vendor message ID.
+
+**Limitations:** The vendor is simulated and does not send real emails. Its idempotency cache is in memory and has not been verified across application restarts or multiple instances.
 
 ## 3. Suggestions Challenged or Deferred
 
-- A complete customer-facing tracker and reliable notification subsystem were not included in the first functional UI milestone.
-- Additional UI styling was deferred in favour of completing business functionality and mandatory assessment requirements.
-- A production vendor integration was not assumed; the assessment calls for a locally simulated provider.
-- AI-generated code was not treated as automatically correct. Build results, API responses and UI behaviour were checked during development.
+- A separate customer-facing tracker was deferred to prioritise the adjuster workflow and notification reliability.
+- Additional UI styling was deferred in favour of completing business functionality.
+- Production vendor integration was not assumed; a local simulated provider was implemented.
+- AI-generated code was not treated as automatically correct. Build results, API responses, database records and UI behaviour were checked during development.
 
 ## 4. Human Verification Performed
 
-The following checks were carried out during development:
+The following checks were performed:
 
 - .NET solution build succeeded.
 - Claims listing API returned three sample claims.
-- Claim details API returned customer details and history.
-- Status update changed CLM-1001 from Lodged to UnderAssessment.
-- Claim version increased from 1 to 2.
+- Claim details API returned customer information and history.
+- Claim status update changed CLM-1001 from Lodged to UnderAssessment.
+- Claim version increased after the update.
 - Audit history recorded the adjuster and status change.
 - Angular successfully loaded claims through the API proxy.
 - Adjuster dashboard displayed claims and claim details.
 - Valid next-status options were displayed.
-- Rejection without a reason was blocked by frontend validation.
+- Rejection without a reason was blocked.
+- Notification outbox migration was applied.
+- Claim update and notification event were persisted.
+- Background notification processing was observed.
+- Simulated notification failure triggered a retry.
+- Retry successfully delivered the notification.
+- SQLite confirmed Sent status, two attempts and a vendor message ID.
+- Automated test execution completed with 11 passed, 0 failed and 0 skipped.
 
-## 5. Remaining Work
+## 5. Remaining Work and Limitations
 
-- Implement and test reliable notification processing.
-- Implement the customer-facing tracker.
-- Add automated tests for lifecycle, concurrency, audit and notification behaviour.
-- Complete final documentation and execution verification.
+- Implement a separate customer-facing claim status tracker.
+- Integrate a real email/SMS provider if required.
+- Add durable idempotency storage.
+- Expand automated tests for notification retries, duplicate requests, rate limiting and concurrency.
+- Complete production authentication, authorization and monitoring if required.
 
 ## 6. Conclusion
 
-AI was used as a development assistant for architecture discussion, code drafting, troubleshooting and documentation. Technical suggestions were reviewed and validated through builds, API calls and UI testing. Final implementation decisions and verification remained part of the development process.
+AI was used as a development assistant for architecture discussion, code drafting, troubleshooting and documentation.
+
+Technical suggestions were reviewed and validated through builds, API calls, UI testing and database inspection. Final implementation decisions and verification remained part of the development process.

@@ -1,4 +1,3 @@
-
 # Claims Platform — Architecture and Design Review
 
 ## 1. Proposed Architecture
@@ -6,12 +5,13 @@
 The solution follows a layered .NET architecture with an Angular frontend.
 
 - **Angular UI:** Adjuster dashboard for searching claims, viewing details, reviewing history and updating claim status.
-- **ASP.NET Core Web API:** Exposes claim listing, details and status update endpoints.
+- **ASP.NET Core Web API:** Exposes claim listing, claim details and status update endpoints.
 - **Application Layer:** Handles claim status change operations and lifecycle validation.
 - **Domain Layer:** Contains claim entities, status enums and business rules.
 - **Infrastructure Layer:** Handles Entity Framework Core, SQLite persistence, migrations and audit history.
-- **Notification Service (planned):** Processes customer notifications independently of the claim update request.
-- **Customer Tracker (planned):** Provides a read-only customer-facing claim status view.
+- **Notification Outbox:** Persists notification events in the same transaction as claim updates and audit records.
+- **Background Worker:** Processes pending notification events independently.
+- **Local Vendor Stub:** Simulates notification delivery, latency, temporary failures and rate limiting.
 
 ## 2. Claim Status Update Flow
 
@@ -19,62 +19,108 @@ The solution follows a layered .NET architecture with an Angular frontend.
 2. API validates the adjuster identity and request.
 3. Application service checks the permitted status transition.
 4. API checks the expected claim version to prevent stale updates.
-5. Claim status and audit history are persisted transactionally.
-6. Notification processing is triggered for transitions requiring customer communication.
-7. UI refreshes the claim details and displays the latest status.
+5. Claim status and audit history are prepared.
+6. An eligible notification event is created.
+7. Claim, audit history and notification event are persisted in one database transaction.
+8. Background worker retrieves pending notification events.
+9. Local vendor simulates notification delivery.
+10. Notification status is updated to Sent, Pending or Failed.
 
 ## 3. Reliability and Data Consistency
 
-The claim update must not depend on the external notification provider being available.
+The claim update does not depend on the external notification provider being available.
 
-The proposed notification design uses a transactional outbox:
-- Save the claim update, audit record and notification event in one database transaction.
+The implemented notification design uses a transactional outbox:
+
+- Claim status, audit history and notification event are saved atomically.
 - A background worker reads pending notification events.
-- Send notifications through a local vendor stub.
-- Retry transient failures with bounded exponential backoff.
-- Use a stable idempotency key to prevent duplicate messages.
-- Track notification states such as Pending, Sent and Failed.
-- Provide visibility into notification failures without rolling back a successful claim update.
+- Notifications are sent through a local vendor stub.
+- Transient failures are retried with exponential backoff.
+- A maximum of five attempts is configured.
+- Idempotency keys help prevent duplicate notification acceptance.
+- Notification delivery states include Pending, Sent and Failed.
+- Missing customer email addresses are recorded as failed notifications with an explanatory error.
 
-## 4. Design Decisions and Rejected Alternatives
+## 4. Local Notification Vendor
 
-| Concern | Recommended approach | Avoid |
+The local vendor simulates an external notification provider.
+
+Implemented behaviour:
+
+- Accepts notification requests through `POST /messages`.
+- Returns HTTP 202 for accepted messages.
+- Returns HTTP 429 when the rate limit is exceeded.
+- Returns HTTP 503 for simulated temporary failures.
+- Simulates delivery latency between 200 milliseconds and 3 seconds.
+- Enforces a limit of five requests per second.
+- Uses an in-memory idempotency cache with a 24-hour retention window.
+
+The local vendor does not send real customer emails.
+
+## 5. Design Decisions and Alternatives
+
+| Concern | Implemented approach | Alternative avoided |
 |---|---|---|
-| Concurrent updates | Version check / optimistic concurrency | Last-write-wins |
+| Concurrent updates | Optimistic concurrency using version | Last-write-wins |
 | Status validation | Server-side lifecycle rules | UI-only validation |
 | Status changes | Dedicated PATCH command | Whole-object PUT |
-| Audit | Transactional history record | Untracked updates |
-| Notifications | Outbox and background worker | Inline vendor call |
-| Duplicate delivery | Idempotency key | Uncontrolled retries |
-| Customer data | Minimum necessary data exposure | Storing unnecessary PII in browser storage |
-| UI freshness | Refresh after updates and clear loading/error states | Frequent fixed-interval polling |
+| Audit | Persistent status history | Untracked updates |
+| Notifications | Transactional outbox | Inline vendor call |
+| Duplicate delivery | Idempotency key | Uncontrolled duplicate requests |
+| Notification failures | Background retries | Blocking claim updates |
+| Customer information | Minimum necessary data exposure | Unnecessary PII storage |
 
-## 5. API Contract
+## 6. API Contract
 
 - `GET /api/claims` — list claims with optional claim-number search.
 - `GET /api/claims/{claimNumber}` — retrieve claim details and status history.
 - `PATCH /api/claims/{claimNumber}/status` — request a status change using `newStatus`, `expectedVersion` and optional `rejectionReason`.
-- `X-Adjuster-Id` — identifies the requesting adjuster in the current assessment implementation.
+- `POST /messages` — accept notification requests through the local vendor stub.
 
-The API returns appropriate success, validation, not-found and concurrency responses.
+The adjuster API currently uses the `X-Adjuster-Id` request header to identify the requesting adjuster.
 
-## 6. Customer Experience
+## 7. Background Processing and Retry
 
-The customer-facing tracker should expose only the information needed to understand claim progress. It should provide plain-language status descriptions, last-updated information, accessible controls and clear network error states. Internal adjuster information and unnecessary customer data must not be exposed.
+The notification background worker:
 
-## 7. Current Status and Next Steps
+- Checks the outbox periodically.
+- Retrieves up to ten eligible pending messages per batch.
+- Calls the local notification vendor.
+- Updates notification delivery status.
+- Retries transient failures using exponential backoff.
+- Marks notifications as Failed when retries are exhausted or a permanent error occurs.
+
+The retry delays are based on exponential backoff, with a maximum delay of 60 seconds.
+
+## 8. Current Implementation Status
 
 Implemented and locally verified:
+
 - Layered .NET solution.
-- SQLite persistence and migrations.
+- SQLite persistence and EF Core migrations.
 - Claim lifecycle validation.
-- Version checks and audit history.
+- Version-based concurrency checks.
+- Audit history.
 - Adjuster dashboard and API integration.
+- Transactional notification outbox.
+- Local notification vendor simulation.
+- Background notification worker.
+- Retry and notification status tracking.
 
-Remaining:
-- Transactional notification outbox and background processing.
-- Vendor stub with retry and idempotency behaviour.
-- Customer-facing tracker.
-- Additional automated tests and operational documentation.
+Notification testing confirmed that a simulated vendor failure triggered a retry, followed by successful delivery. SQLite recorded the notification as Sent with its vendor message ID and attempt count.
 
-These remaining items are proposed design work, not claimed as completed functionality.
+## 9. Known Limitations and Future Enhancements
+
+- Separate customer-facing claim status tracker is not implemented.
+- Real email/SMS vendor integration is not implemented.
+- Idempotency storage is in memory and is not durable across vendor restarts or multiple instances.
+- Additional automated tests are required for notification failure, duplicate requests, rate limiting and concurrency scenarios.
+- Production authentication, authorization and monitoring require further implementation.
+
+These limitations are explicitly identified rather than represented as completed functionality.
+
+## 10. Conclusion
+
+The implemented architecture provides a working claims management workflow with validated status transitions, optimistic concurrency, persistent audit history and reliable local notification processing.
+
+The transactional outbox separates claim updates from notification delivery, allowing notification failures to be handled independently without rolling back successful claim operations.
