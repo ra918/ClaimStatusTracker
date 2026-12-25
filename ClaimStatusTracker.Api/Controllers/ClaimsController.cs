@@ -22,7 +22,92 @@ public class ClaimsController : ControllerBase
         _claimStatusChangeService = claimStatusChangeService;
         _dbContext = dbContext;
     }
+    [HttpGet]
+    public async Task<IActionResult> GetClaims(
+        [FromQuery] string? search)
+    {
+        var query = _dbContext.Claims.AsNoTracking();
 
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            search = search.Trim();
+
+            query = query.Where(x =>
+                x.ClaimNumber.Contains(search));
+        }
+
+        var claims = await query
+            .OrderBy(x => x.ClaimNumber)
+            .Select(x => new
+            {
+                x.ClaimNumber,
+                x.CustomerName,
+                CurrentStatus = x.CurrentStatus.ToString(),
+                x.CreatedAtUtc,
+                x.UpdatedAtUtc,
+                x.Version
+            })
+            .ToListAsync();
+
+        return Ok(claims);
+    }
+
+    [HttpGet("{claimNumber}")]
+    public async Task<IActionResult> GetClaimDetails(
+        string claimNumber)
+    {
+        var claim = await _dbContext.Claims
+            .AsNoTracking()
+            .Where(x => x.ClaimNumber == claimNumber)
+            .Select(x => new
+            {
+                x.Id,
+                x.ClaimNumber,
+                x.CustomerName,
+                x.CustomerEmail,
+                x.CurrentStatus,
+                x.RejectionReason,
+                x.CreatedAtUtc,
+                x.UpdatedAtUtc,
+                x.Version
+            })
+            .SingleOrDefaultAsync();
+
+        if (claim is null)
+        {
+            return NotFound(new
+            {
+                message = $"Claim {claimNumber} was not found."
+            });
+        }
+
+        var history = await _dbContext.ClaimStatusHistories
+            .AsNoTracking()
+            .Where(x => x.ClaimId == claim.Id)
+            .OrderByDescending(x => x.ChangedAtUtc)
+            .Select(x => new
+            {
+                PreviousStatus = x.PreviousStatus.ToString(),
+                NewStatus = x.NewStatus.ToString(),
+                x.ChangedBy,
+                x.ChangedAtUtc,
+                x.RejectionReason
+            })
+            .ToListAsync();
+
+        return Ok(new
+        {
+            claim.ClaimNumber,
+            claim.CustomerName,
+            claim.CustomerEmail,
+            CurrentStatus = claim.CurrentStatus.ToString(),
+            claim.RejectionReason,
+            claim.CreatedAtUtc,
+            claim.UpdatedAtUtc,
+            claim.Version,
+            History = history
+        });
+    }
     [HttpPatch("{claimNumber}/status")]
     public async Task<IActionResult> ChangeStatus(
         string claimNumber,
