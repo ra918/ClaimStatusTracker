@@ -1,9 +1,10 @@
 
+using System.Text.Json;
 using ClaimStatusTracker.Application.Services;
 using ClaimStatusTracker.Domain.Entities;
+using ClaimStatusTracker.Domain.Enums;
 using ClaimStatusTracker.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
-using ClaimStatusTracker.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClaimStatusTracker.Api.Controllers;
@@ -22,6 +23,7 @@ public class ClaimsController : ControllerBase
         _claimStatusChangeService = claimStatusChangeService;
         _dbContext = dbContext;
     }
+
     [HttpGet]
     public async Task<IActionResult> GetClaims(
         [FromQuery] string? search)
@@ -108,6 +110,7 @@ public class ClaimsController : ControllerBase
             History = history
         });
     }
+
     [HttpPatch("{claimNumber}/status")]
     public async Task<IActionResult> ChangeStatus(
         string claimNumber,
@@ -158,7 +161,10 @@ public class ClaimsController : ControllerBase
             });
         }
 
-        // 5. Validate transition and create audit history
+        // 5. Capture previous status
+        var previousStatus = claim.CurrentStatus;
+
+        // 6. Validate transition and create audit history
         var result = _claimStatusChangeService.ChangeStatus(
             claim,
             request.NewStatus,
@@ -173,16 +179,65 @@ public class ClaimsController : ControllerBase
             });
         }
 
-        // 6. Increment version
+        // 7. Increment version
         claim.Version++;
 
-        // 7. Save claim and audit history atomically
+        // 8. Create notification outbox event when required
+        NotificationOutboxMessage? notification = null;
+
+        if (ShouldNotifyCustomer(previousStatus, claim.CurrentStatus))
+        {
+            var now = DateTime.UtcNow;
+
+            notification = new NotificationOutboxMessage
+            {
+                Id = Guid.NewGuid(),
+                ClaimId = claim.Id,
+                ClaimNumber = claim.ClaimNumber,
+                RecipientEmail = claim.CustomerEmail,
+
+                Template = claim.CurrentStatus == ClaimStatus.Rejected
+                    ? "ClaimRejected"
+                    : "ClaimStatusUpdated",
+
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    claimNumber = claim.ClaimNumber,
+                    customerName = claim.CustomerName,
+                    previousStatus = previousStatus.ToString(),
+                    currentStatus = claim.CurrentStatus.ToString(),
+                    rejectionReason = claim.RejectionReason
+                }),
+
+                IdempotencyKey =
+                    $"claim-{claim.Id:N}-version-{claim.Version}",
+
+                Status = string.IsNullOrWhiteSpace(claim.CustomerEmail)
+                    ? "Failed"
+                    : "Pending",
+
+                AttemptCount = 0,
+                CreatedAtUtc = now,
+                NextAttemptAtUtc = now,
+
+                LastError = string.IsNullOrWhiteSpace(claim.CustomerEmail)
+                    ? "No customer email address available."
+                    : null
+            };
+        }
+
+        // 9. Save claim, audit history and notification atomically
         await using var transaction =
             await _dbContext.Database.BeginTransactionAsync();
 
         try
         {
             _dbContext.ClaimStatusHistories.Add(result.History!);
+
+            if (notification != null)
+            {
+                _dbContext.NotificationOutboxMessages.Add(notification);
+            }
 
             await _dbContext.SaveChangesAsync();
 
@@ -196,15 +251,33 @@ public class ClaimsController : ControllerBase
             });
         }
 
-        // 8. Return successful response
+        // 10. Return successful response
         return Ok(new
         {
             message = result.Message,
             claimNumber = claim.ClaimNumber,
             currentStatus = claim.CurrentStatus.ToString(),
             version = claim.Version,
-            historyId = result.History!.Id
+            historyId = result.History!.Id,
+            notificationStatus = notification?.Status
         });
+    }
+
+    // Assessment notification rules
+    private static bool ShouldNotifyCustomer(
+        ClaimStatus previousStatus,
+        ClaimStatus newStatus)
+    {
+        return (previousStatus, newStatus) switch
+        {
+            (ClaimStatus.Lodged, ClaimStatus.UnderAssessment) => true,
+            (ClaimStatus.Lodged, ClaimStatus.Rejected) => true,
+            (ClaimStatus.AwaitingDocuments, ClaimStatus.UnderAssessment) => true,
+            (ClaimStatus.Approved, ClaimStatus.RepairInProgress) => true,
+            (ClaimStatus.Approved, ClaimStatus.Settled) => true,
+            (ClaimStatus.RepairInProgress, ClaimStatus.Settled) => true,
+            _ => false
+        };
     }
 }
 
